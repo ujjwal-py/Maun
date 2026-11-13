@@ -9,6 +9,15 @@ SOURCE_NAME = "SonarAI_Mic"
 SINK_DESCRIPTION = "SonarAI Virtual Sink"
 SOURCE_DESCRIPTION = "SonarAI Microphone"
 
+# WirePlumber's "linking.follow-default-target" (enabled by default for
+# PulseAudio compatibility) moves a stream when the default source/sink changes
+# if the stream was started on the node that used to be the default. Without
+# this property, pressing "Set as default" would move the engine's own capture
+# stream from the physical microphone to SonarAI_Mic, creating a self-capture
+# loop and silence. node.dont-reconnect pins the stream to its target; if the
+# target disappears the stream ends and the engine reports it.
+PIN_STREAM_ARGS = ("--property=node.dont-reconnect=true",)
+
 
 class AudioError(RuntimeError):
     pass
