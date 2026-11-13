@@ -45,6 +45,14 @@ The UI opens at <http://127.0.0.1:8765>.
 4. Keep the Sonar AI window/service running while you talk. The selected
    microphone is captured continuously while the app is running.
 
+**Set as default** is remembered by WirePlumber. After you press it once,
+later starts of Sonar AI normally re-select `SonarAI_Mic` automatically as soon
+as the virtual device appears. When the app exits it switches the live default
+back to your physical microphone (because the virtual one disappears), but the
+remembered preference remains for the next start. To opt out, choose your
+physical microphone as the default source in your desktop sound settings while
+Sonar AI is running.
+
 Options:
 
 ```bash
