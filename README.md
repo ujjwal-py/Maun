@@ -120,7 +120,11 @@ mic ──parec──▶ 1024-sample frames (512 hop) ──▶ R-Vox ONNX (stre
   ~21 ms behind the input; the playback buffer adds ~25 ms. Total latency is
   roughly 45–55 ms plus the audio server's own device latency.
 - **Virtual device**: `module-null-sink` + `module-remap-source` create the
-  sink and the microphone. Both are removed when the app exits.
+  sink and the microphone. Both are removed when the app exits. The source is
+  created with `node.virtual=false` so pipewire-pulse reports the PulseAudio
+  `HARDWARE` flag; without it KDE treats the microphone as a filter and hides
+  it from the Input tab. Device descriptions use hyphens because these modules
+  truncate property values at the first space.
 - **Device pinning**: the capture and playback streams pass
   `node.dont-reconnect=true`. Without it, WirePlumber's PulseAudio-compatible
   "follow the default device" behaviour moves the engine's own capture stream
@@ -140,6 +144,21 @@ mic ──parec──▶ 1024-sample frames (512 hop) ──▶ R-Vox ONNX (stre
   `SonarAI_Mic` for the first time.
 - If the input device disappeared (USB mic unplugged), connect it and press
   **Restart engine** in the error banner.
+
+**`SonarAI_Mic` is not listed under Input (KDE Plasma)**
+
+The microphone is named **`SonarAI-Microphone`** (hyphens, no spaces) in KDE.
+KDE hides PulseAudio devices that do not carry the `HARDWARE` flag, so the
+remap source is created with `node.virtual=false`. Restart Sonar AI after
+upgrading so the property is applied, then confirm:
+
+```bash
+pactl list sources | grep -A4 SonarAI_Mic
+```
+
+The `Flags:` line must contain `HARDWARE`, and the description should read
+`SonarAI-Microphone`. The virtual *output* is named `SonarAI-Output`; it is an
+internal sink and is only needed while the app runs.
 
 **`SonarAI_Mic` is missing**
 

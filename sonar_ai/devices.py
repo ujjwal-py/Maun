@@ -6,8 +6,11 @@ import subprocess
 
 SINK_NAME = "SonarAI"
 SOURCE_NAME = "SonarAI_Mic"
-SINK_DESCRIPTION = "SonarAI Virtual Sink"
-SOURCE_DESCRIPTION = "SonarAI Microphone"
+# module-null-sink / module-remap-source truncate unquoted property values at
+# the first space (and quoting does not survive the argument parser), so the
+# user-visible names must not contain spaces.
+SINK_DESCRIPTION = "SonarAI-Output"
+SOURCE_DESCRIPTION = "SonarAI-Microphone"
 
 # WirePlumber's "linking.follow-default-target" (enabled by default for
 # PulseAudio compatibility) moves a stream when the default source/sink changes
@@ -162,11 +165,11 @@ def create_virtual_devices() -> tuple[str, str]:
     # from switching the user's default output device (headphones/speakers)
     # to this null sink.
     sink_props = (
-        f"device.description='{SINK_DESCRIPTION}' "
+        f"device.description={SINK_DESCRIPTION} "
         "priority.session=0 "
         "priority.driver=0 "
         "node.passive=true "
-        "device.intended-roles='virtual'"
+        "device.intended-roles=virtual"
     )
     sink_id = _check(
         _pactl(
@@ -182,10 +185,18 @@ def create_virtual_devices() -> tuple[str, str]:
         "Creating the SonarAI virtual sink",
     )
 
-    source_props = (
-        f"device.description='{SOURCE_DESCRIPTION}' "
-        "device.intended-roles='virtual'"
-    )
+    # This string is parsed by pipewire-pulse's module argument parser, which
+    # ends an unquoted value at the first space, so only one space-free entry
+    # can live here. node.virtual=false is passed as its own module argument
+    # below instead; module-remap-source forwards unknown arguments to the
+    # loopback module, which copies node.virtual to the created source node.
+    #
+    # pipewire-pulse only reports the PulseAudio HARDWARE flag for nodes whose
+    # node.virtual property is false/absent. KDE (plasma-pa / PulseAudioQt)
+    # treats sources without that flag as virtual filters and hides them from
+    # the Input tab, which is why the virtual microphone also needs
+    # node.virtual=false.
+    source_props = f"device.description={SOURCE_DESCRIPTION}"
     source_id = _check(
         _pactl(
             "load-module",
@@ -193,6 +204,7 @@ def create_virtual_devices() -> tuple[str, str]:
             f"master={SINK_NAME}.monitor",
             f"source_name={SOURCE_NAME}",
             f"source_properties={source_props}",
+            "node.virtual=false",
             "channels=1",
             "channel_map=mono",
             "master_channel_map=mono",
