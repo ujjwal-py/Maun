@@ -113,6 +113,11 @@ mic ──parec──▶ 1024-sample frames (512 hop) ──▶ R-Vox ONNX (stre
   roughly 45–55 ms plus the audio server's own device latency.
 - **Virtual device**: `module-null-sink` + `module-remap-source` create the
   sink and the microphone. Both are removed when the app exits.
+- **Device pinning**: the capture and playback streams pass
+  `node.dont-reconnect=true`. Without it, WirePlumber's PulseAudio-compatible
+  "follow the default device" behaviour moves the engine's own capture stream
+  to `SonarAI_Mic` when you press **Set as default**, which would make the
+  engine capture its own output and go silent.
 - **Bypass**: when ClearCast AI is off (or Strength is 0), audio is passed
   through untouched, so the virtual microphone keeps working.
 
