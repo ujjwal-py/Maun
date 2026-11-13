@@ -1,0 +1,14 @@
+[Unit]
+Description=Sonar AI — local microphone noise cancellation
+PartOf=graphical-session.target
+After=pipewire.service wireplumber.service graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Projects/sonar
+ExecStart=%h/Projects/sonar/run.sh --no-browser
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

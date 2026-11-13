@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonar AI — Microphone</title>
+<style>
+  :root {
+    --bg: #0a0c0f;
+    --bg-soft: #0f1216;
+    --card: #14181d;
+    --card-hi: #191e24;
+    --line: #232a32;
+    --text: #e9ecf1;
+    --muted: #8a93a1;
+    --accent: #ff5533;
+    --accent-soft: rgba(255, 85, 51, .14);
+    --good: #38d39f;
+    --warn: #ffcc4d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(900px 500px at 80% -10%, rgba(255, 85, 51, .10), transparent 60%),
+      radial-gradient(700px 400px at 0% 0%, rgba(56, 211, 159, .05), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font: 15px/1.5 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { max-width: 760px; margin: 0 auto; padding: 34px 20px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 26px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 46px; height: 46px; border-radius: 14px;
+    display: grid; place-items: center;
+    background: linear-gradient(145deg, #ff6a44, #e63c1c);
+    box-shadow: 0 8px 30px rgba(255, 85, 51, .35);
+  }
+  .logo svg { width: 24px; height: 24px; }
+  h1 { margin: 0; font-size: 20px; letter-spacing: .2px; }
+  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 12px; border-radius: 99px;
+    border: 1px solid var(--line); background: var(--bg-soft);
+    color: var(--muted); font-size: 12.5px; white-space: nowrap;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #555e69; }
+  .pill.live { color: var(--good); border-color: rgba(56, 211, 159, .35); background: rgba(56, 211, 159, .06); }
+  .pill.live .dot { background: var(--good); box-shadow: 0 0 10px rgba(56, 211, 159, .8); }
+
+  main { display: grid; gap: 14px; }
+  .card {
+    background: linear-gradient(180deg, var(--card-hi), var(--card));
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 20px 22px;
+  }
+  .hero { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  .hero h2 { margin: 0 0 4px; font-size: 17px; }
+  .hero p { margin: 0; color: var(--muted); font-size: 13.5px; max-width: 440px; }
+
+  .power {
+    flex: none; width: 78px; height: 44px; border-radius: 99px;
+    border: 1px solid #2b323b; background: #1b2027;
+    position: relative; cursor: pointer; transition: background .2s, border-color .2s, box-shadow .2s;
+  }
+  .power span {
+    position: absolute; top: 5px; left: 5px;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: #6d7683; transition: transform .22s, background .22s;
+  }
+  .power.on { background: var(--accent-soft); border-color: rgba(255, 85, 51, .5); box-shadow: 0 0 26px rgba(255, 85, 51, .18) inset, 0 0 22px rgba(255, 85, 51, .12); }
+  .power.on span { transform: translateX(34px); background: linear-gradient(145deg, #ff6a44, #ef4522); box-shadow: 0 2px 12px rgba(255, 85, 51, .55); }
+  .power:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .label { font-size: 12px; letter-spacing: .7px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .value { font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 6px; border-radius: 99px; outline: none;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) var(--fill, 100%), #2a313a var(--fill, 100%), #2a313a 100%);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; border: 3px solid var(--accent);
+    box-shadow: 0 2px 10px rgba(0,0,0,.5); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #fff; border: 3px solid var(--accent); cursor: pointer;
+  }
+  .hint { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; }
+
+  select {
+    width: 100%; appearance: none;
+    background: #0e1115 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238a93a1' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 14px center;
+    border: 1px solid var(--line); color: var(--text);
+    border-radius: 12px; padding: 12px 38px 12px 14px;
+    font: inherit; font-size: 13.5px; cursor: pointer;
+  }
+  select:focus { outline: none; border-color: rgba(255, 85, 51, .6); }
+
+  .device-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  code {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; background: #0d1014; border: 1px solid var(--line);
+    padding: 8px 12px; border-radius: 10px; color: #ffc9ba;
+  }
+  .tag {
+    font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+    color: var(--good); background: rgba(56, 211, 159, .10);
+    border: 1px solid rgba(56, 211, 159, .3);
+    padding: 3px 8px; border-radius: 99px;
+  }
+  .tag.hidden { display: none; }
+
+  button.ghost {
+    font: inherit; font-size: 13px; color: var(--text);
+    background: #1a2027; border: 1px solid var(--line);
+    padding: 9px 14px; border-radius: 10px; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  button.ghost:hover { border-color: #39424d; background: #1e252e; }
+  button.ghost:disabled { opacity: .45; cursor: default; }
+
+  .meters { display: grid; gap: 12px; }
+  .meter-row { display: grid; grid-template-columns: 34px 1fr 64px; align-items: center; gap: 12px; }
+  .meter-row span:first-child { color: var(--muted); font-size: 12px; letter-spacing: .6px; text-transform: uppercase; }
+  .meter { height: 8px; border-radius: 99px; background: #0c0f13; border: 1px solid #1d232b; overflow: hidden; }
+  .meter i {
+    display: block; height: 100%; width: 0%;
+    background: linear-gradient(90deg, #2ecc8f, #ffcc4d 68%, #ff5533 100%);
+    border-radius: 99px; transition: width .10s linear;
+  }
+  .meter-row output { text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat { background: #0f1318; border: 1px solid #1c222a; border-radius: 12px; padding: 11px 13px; }
+  .stat span { display: block; color: var(--muted); font-size: 11px; letter-spacing: .6px; text-transform: uppercase; margin-bottom: 3px; }
+  .stat strong { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .error {
+    margin-top: 14px; padding: 13px 16px; border-radius: 12px;
+    background: rgba(255, 85, 51, .10); border: 1px solid rgba(255, 85, 51, .35);
+    color: #ffb4a3; font-size: 13px; white-space: pre-wrap;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  }
+  .error.hidden { display: none; }
+  .error button { flex: none; }
+
+  .row-title { display: block; font-size: 14px; font-weight: 600; }
+  .hint.tight { margin: 3px 0 0; }
+  .divider { height: 1px; background: var(--line); margin: 16px 0; }
+  .record-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .record-controls { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .record-controls select { flex: 1; }
+  button.ghost.on { border-color: rgba(56, 211, 159, .45); color: var(--good); background: rgba(56, 211, 159, .08); }
+  button.ghost.recording { border-color: rgba(255, 85, 51, .5); color: #ffb4a3; background: var(--accent-soft); }
+  .warnline { color: var(--warn); }
+  .danger { color: #ffb4a3; }
+  .hidden { display: none !important; }
+  .recordings { display: grid; gap: 8px; margin-top: 14px; }
+  .recordings:empty { display: none; }
+  .rec {
+    display: grid; grid-template-columns: 1fr auto; gap: 8px 12px;
+    align-items: center; background: #0f1318;
+    border: 1px solid #1c222a; border-radius: 12px; padding: 10px 12px;
+  }
+  .rec-name { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rec audio { grid-column: 1 / -1; width: 100%; height: 34px; }
+  .rec-actions { display: flex; gap: 6px; flex: none; }
+  .rec-actions a, .rec-actions button {
+    font: inherit; font-size: 11.5px; padding: 5px 9px; border-radius: 8px;
+    color: var(--text); background: #1a2027; border: 1px solid var(--line);
+    text-decoration: none; cursor: pointer;
+  }
+  .rec-actions a:hover, .rec-actions button:hover { border-color: #39424d; background: #1e252e; }
+  @media (max-width: 560px) {
+    .record-head { flex-direction: column; }
+  }
+  footer { margin-top: 22px; text-align: center; color: #5d6672; font-size: 11.5px; }
+  footer a { color: #7c8797; text-decoration: none; }
+
+  @media (max-width: 560px) {
+    .app { padding-top: 22px; }
+    .hero { align-items: flex-start; }
+    .stats { grid-template-columns: 1fr; }
+    .brand p { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M12 3v18M6 8v8M18 8v8M3 11v2M21 11v2" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Sonar AI</h1>
+        <p>ClearCast-style noise cancellation, running locally</p>
+      </div>
+    </div>
+    <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Starting…</span></div>
+  </header>
+
+  <main>
+    <section class="card hero">
+      <div>
+        <h2>ClearCast AI</h2>
+        <p>Removes keyboard, fan, street and room noise from your microphone in real time — the cleaned signal goes to the <strong>SonarAI_Mic</strong> virtual device.</p>
+      </div>
+      <button class="power" id="power" role="switch" aria-checked="true" aria-label="Toggle noise cancellation"><span></span></button>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <span class="label">Strength</span>
+        <span class="value" id="wetValue">100%</span>
+      </div>
+      <input type="range" id="wet" min="0" max="100" step="1" value="100" aria-label="Noise cancellation strength">
+      <p class="hint">Blend between the raw microphone (0%) and the fully cleaned signal (100%).</p>
+    </section>
+
+    <section class="card">
+      <div class="section-head"><span class="label">Microphone</span></div>
+      <select id="device" aria-label="Input microphone"></select>
+      <p class="hint" id="deviceHint">The physical microphone used as the noise-cancellation source.</p>
+    </section>
+
+    <section class="card">
+      <div class="section-head"><span class="label">Virtual microphone</span></div>
+      <div class="device-row">
+        <code>SonarAI_Mic</code>
+        <span class="tag" id="defaultTag">System default</span>
+        <button class="ghost" id="setDefault">Set as default</button>
+      </div>
+      <p class="hint">Pick <strong>SonarAI_Mic</strong> in Discord, Zoom, OBS, Steam or any other app.</p>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <span class="label">Test your microphone</span>
+        <span class="tag hidden" id="monitorTag">Monitoring</span>
+      </div>
+
+      <div class="record-head">
+        <div>
+          <strong class="row-title">Hear myself</strong>
+          <p class="hint tight">Plays the cleaned microphone through your output device so you can hear the difference.</p>
+        </div>
+        <button class="ghost" id="monitorToggle" aria-pressed="false">Hear myself</button>
+      </div>
+      <p class="hint warnline" id="monitorWarn">⚠ Use headphones — monitoring through speakers causes feedback.</p>
+
+      <div class="divider"></div>
+
+      <div class="record-head">
+        <div>
+          <strong class="row-title">Record a sample</strong>
+          <p class="hint tight" id="recordHint">Speak, then stop. The WAV is saved on this machine.</p>
+        </div>
+        <button class="ghost" id="recordButton">Record</button>
+      </div>
+      <div class="record-controls">
+        <select id="recordSource" aria-label="Recording source">
+          <option value="clean">Clean — SonarAI_Mic</option>
+          <option value="raw">Raw — selected microphone</option>
+        </select>
+        <span class="value" id="recordTimer">00:00</span>
+      </div>
+      <p class="hint danger hidden" id="testError"></p>
+
+      <div class="recordings" id="recordings"></div>
+    </section>
+
+    <section class="card meters">
+      <div class="meter-row">
+        <span>In</span>
+        <div class="meter"><i id="inBar"></i></div>
+        <output id="inDb">–∞</output>
+      </div>
+      <div class="meter-row">
+        <span>Out</span>
+        <div class="meter"><i id="outBar"></i></div>
+        <output id="outDb">–∞</output>
+      </div>
+    </section>
+
+    <section class="card stats">
+      <div class="stat"><span>Latency</span><strong id="latency">–</strong></div>
+      <div class="stat"><span>Inference</span><strong id="inference">–</strong></div>
+      <div class="stat"><span>Engine</span><strong id="engine">–</strong></div>
+    </section>
+
+    <div class="error hidden" id="error">
+      <span id="errorText"></span>
+      <button class="ghost" id="restart">Restart engine</button>
+    </div>
+    <footer>Model: R-Vox DNZxDRV 4.0.0 · 48 kHz · all processing stays on this machine</footer>
+  </main>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const power = $("power");
+  const wet = $("wet");
+  const wetValue = $("wetValue");
+  const device = $("device");
+  const statusPill = $("statusPill");
+  const statusText = $("statusText");
+  const defaultTag = $("defaultTag");
+  const setDefault = $("setDefault");
+  const inBar = $("inBar"), outBar = $("outBar");
+  const inDb = $("inDb"), outDb = $("outDb");
+  const errorBox = $("error");
+  const errorText = $("errorText");
+  const restartButton = $("restart");
+  const monitorToggle = $("monitorToggle");
+  const monitorTag = $("monitorTag");
+  const monitorWarn = $("monitorWarn");
+  const recordButton = $("recordButton");
+  const recordSource = $("recordSource");
+  const recordTimer = $("recordTimer");
+  const recordingsBox = $("recordings");
+  const testError = $("testError");
+
+  let state = null;
+  let deviceSignature = "";
+  let wetTimer = null;
+  let recordingsSignature = "";
+  let monitorOn = false;
+  let recordingOn = false;
+  let monitorBusy = false;
+  let recordBusy = false;
+  let testErrorText = "";
+
+  async function api(path, options) {
+    const response = await fetch(path, options);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    return data;
+  }
+
+  function setMeter(bar, output, db) {
+    const clamped = Math.max(-60, Math.min(0, db));
+    bar.style.width = `${((clamped + 60) / 60) * 100}%`;
+    output.textContent = db <= -119 ? "–∞" : `${db.toFixed(0)} dB`;
+  }
+
+  function formatDuration(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const mm = String(Math.floor(total / 60)).padStart(2, "0");
+    const ss = String(total % 60).padStart(2, "0");
+    return `${mm}:${ss}`;
+  }
+
+  function humanSize(bytes) {
+    if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
+    if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${bytes} B`;
+  }
+
+  function setTestError(message) {
+    testErrorText = message || "";
+    testError.textContent = testErrorText;
+    testError.classList.toggle("hidden", !testErrorText);
+  }
+
+  function renderRecordings(list) {
+    const signature = JSON.stringify(list);
+    if (signature === recordingsSignature) return;
+    recordingsSignature = signature;
+    recordingsBox.innerHTML = "";
+
+    for (const item of list) {
+      const row = document.createElement("div");
+      row.className = "rec";
+
+      const name = document.createElement("span");
+      name.className = "rec-name";
+      name.textContent = `${item.name} · ${humanSize(item.size)}`;
+      name.title = item.name;
+
+      const actions = document.createElement("div");
+      actions.className = "rec-actions";
+
+      const link = document.createElement("a");
+      link.href = `/recordings/${encodeURIComponent(item.name)}?download=1`;
+      link.textContent = "Download";
+      link.setAttribute("download", item.name);
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Delete";
+      remove.dataset.name = item.name;
+
+      actions.append(link, remove);
+
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.preload = "none";
+      audio.src = `/recordings/${encodeURIComponent(item.name)}`;
+
+      row.append(name, actions, audio);
+      recordingsBox.appendChild(row);
+    }
+  }
+
+  function render(next) {
+    state = next;
+
+    power.classList.toggle("on", !!next.enabled);
+    power.setAttribute("aria-checked", next.enabled ? "true" : "false");
+
+    const live = next.running && next.virtual_mic_present;
+    statusPill.classList.toggle("live", live);
+    statusText.textContent = live
+      ? (next.enabled ? "Live" : "Bypass")
+      : (next.running ? "Starting…" : "Stopped");
+
+    $("engine").textContent = next.running ? (next.enabled ? "Active" : "Bypass") : "Offline";
+    $("latency").textContent = next.running ? `${Math.round(next.latency_ms)} ms` : "–";
+    $("inference").textContent = next.running && next.inference_ms ? `${next.inference_ms.toFixed(1)} ms` : "–";
+
+    setMeter(inBar, inDb, next.levels.input_db);
+    setMeter(outBar, outDb, next.levels.output_db);
+
+    if (document.activeElement !== wet) {
+      wet.value = Math.round(next.wet * 100);
+    }
+    updateWetLabel();
+
+    defaultTag.classList.toggle("hidden", !next.is_default_source);
+    setDefault.disabled = !next.virtual_mic_present || next.is_default_source;
+
+    const signature = JSON.stringify(next.devices);
+    if (signature !== deviceSignature) {
+      deviceSignature = signature;
+      const current = next.device;
+      device.innerHTML = "";
+      if (!next.devices.length) {
+        const option = document.createElement("option");
+        option.textContent = "No microphone found";
+        option.value = "";
+        device.appendChild(option);
+      }
+      for (const item of next.devices) {
+        const option = document.createElement("option");
+        option.value = item.name;
+        option.textContent = item.description || item.name;
+        if (item.name === current) option.selected = true;
+        device.appendChild(option);
+      }
+      device.disabled = next.devices.length === 0;
+    }
+
+    const tools = next.tools || {};
+    const monitor = tools.monitor || {};
+    const recording = tools.recording || {};
+
+    monitorOn = !!monitor.enabled;
+    recordingOn = !!recording.active;
+
+    monitorToggle.textContent = monitorOn ? "Stop monitoring" : "Hear myself";
+    monitorToggle.setAttribute("aria-pressed", monitorOn ? "true" : "false");
+    monitorToggle.classList.toggle("on", monitorOn);
+    monitorTag.classList.toggle("hidden", !monitorOn);
+    monitorToggle.disabled = monitorBusy || !next.running;
+
+    recordButton.textContent = recordingOn ? "Stop & save" : "Record";
+    recordButton.classList.toggle("recording", recordingOn);
+    recordSource.disabled = recordingOn;
+    recordTimer.textContent = formatDuration(recording.elapsed || 0);
+    const canRecord = recordingOn
+      || (recordSource.value === "raw" ? !!next.device : !!next.running);
+    recordButton.disabled = recordBusy || !canRecord;
+
+    const toolError = testErrorText || monitor.error || recording.error || "";
+    testError.textContent = toolError;
+    testError.classList.toggle("hidden", !toolError);
+
+    renderRecordings(tools.recordings || []);
+
+    const problem = next.error || (!next.running ? "The audio engine is not running." : "");
+    if (problem) {
+      errorText.textContent = problem;
+      errorBox.classList.remove("hidden");
+    } else {
+      errorBox.classList.add("hidden");
+    }
+  }
+
+  function updateWetLabel() {
+    const value = Number(wet.value);
+    wetValue.textContent = `${value}%`;
+    wet.style.setProperty("--fill", `${value}%`);
+  }
+
+  async function poll() {
+    try {
+      render(await api("/api/state"));
+    } catch (err) {
+      statusPill.classList.remove("live");
+      statusText.textContent = "Disconnected";
+      errorText.textContent = "Cannot reach the Sonar AI service. Is it still running?";
+      errorBox.classList.remove("hidden");
+    }
+  }
+
+  power.addEventListener("click", async () => {
+    if (!state) return;
+    try {
+      render(await api("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !state.enabled }),
+      }));
+    } catch (err) {
+      errorText.textContent = err.message;
+      errorBox.classList.remove("hidden");
+    }
+  });
+
+  wet.addEventListener("input", updateWetLabel);
+  wet.addEventListener("change", () => {
+    clearTimeout(wetTimer);
+    wetTimer = setTimeout(async () => {
+      try {
+        render(await api("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ wet: Number(wet.value) / 100 }),
+        }));
+      } catch (err) {
+        errorText.textContent = err.message;
+        errorBox.classList.remove("hidden");
+      }
+    }, 80);
+  });
+
+  device.addEventListener("change", async () => {
+    try {
+      render(await api("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device: device.value }),
+      }));
+    } catch (err) {
+      errorText.textContent = err.message;
+      errorBox.classList.remove("hidden");
+      poll();
+    }
+  });
+
+  setDefault.addEventListener("click", async () => {
+    try {
+      render(await api("/api/default-source", { method: "POST" }));
+    } catch (err) {
+      errorText.textContent = err.message;
+      errorBox.classList.remove("hidden");
+    }
+  });
+
+  restartButton.addEventListener("click", async () => {
+    try {
+      render(await api("/api/restart", { method: "POST" }));
+    } catch (err) {
+      errorText.textContent = err.message;
+      errorBox.classList.remove("hidden");
+    }
+  });
+
+  monitorToggle.addEventListener("click", async () => {
+    monitorBusy = true;
+    monitorToggle.disabled = true;
+    try {
+      const next = await api("/api/monitor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !monitorOn }),
+      });
+      setTestError("");
+      render(next);
+    } catch (err) {
+      setTestError(err.message);
+      poll();
+    } finally {
+      monitorBusy = false;
+      if (state) render(state);
+    }
+  });
+
+  recordButton.addEventListener("click", async () => {
+    recordBusy = true;
+    recordButton.disabled = true;
+    try {
+      const body = recordingOn
+        ? { action: "stop" }
+        : { action: "start", source: recordSource.value };
+      const next = await api("/api/record", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      setTestError("");
+      render(next);
+    } catch (err) {
+      setTestError(err.message);
+      poll();
+    } finally {
+      recordBusy = false;
+    }
+  });
+
+  recordSource.addEventListener("change", () => {
+    if (state) render(state);
+  });
+
+  recordingsBox.addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-name]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const next = await api("/api/recordings/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: button.dataset.name }),
+      });
+      setTestError("");
+      render(next);
+    } catch (err) {
+      setTestError(err.message);
+      button.disabled = false;
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    if (!monitorOn) return;
+    const body = new Blob([JSON.stringify({ enabled: false })], {
+      type: "application/json",
+    });
+    navigator.sendBeacon("/api/monitor", body);
+  });
+
+  updateWetLabel();
+  poll();
+  setInterval(poll, 500);
+})();
+</script>
+</body>
+</html>

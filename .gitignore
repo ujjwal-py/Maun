@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+
+# Local reverse-engineering artifacts
+SteelSeriesGG*.exe
