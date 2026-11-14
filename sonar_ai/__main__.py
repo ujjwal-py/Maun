@@ -10,7 +10,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from . import __version__, config as config_module, devices
+from . import __version__, config as config_module, devices, effects
 from .engine import Engine
 from .selftest import SelfTest
 from . import web
@@ -98,6 +98,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             engine.configure(enabled=bool(settings.get("enabled", True)))
             engine.configure(wet=float(settings.get("wet", 1.0)))
+            engine.configure(effect=str(settings.get("effect", "none")))
+            engine.configure(
+                effect_amount=float(
+                    settings.get("effect_amount", effects.DEFAULT_AMOUNT)
+                )
+            )
             engine.start(device)
             settings["device"] = device
 

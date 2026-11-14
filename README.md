@@ -61,8 +61,31 @@ Options:
 ./run.sh --model path.onnx
 ```
 
-Settings (selected microphone, strength, on/off) are stored in
-`~/.config/sonar-ai/config.json`.
+Settings (selected microphone, noise-cancellation strength, voice effect,
+on/off) are stored in `~/.config/sonar-ai/config.json`.
+
+### Voice effects
+
+The **Voice effect** card adds a character filter after noise cancellation:
+
+- **Deep voice** — lowers the pitch and adds low-end weight. Around 40–70%
+  sounds like a naturally deeper voice; 100% is deliberately exaggerated.
+- **Warm** — boosts body and softens harsh highs.
+- **Radio** — telephone/radio band with light saturation.
+- **Bright** — adds presence and clarity.
+
+The amount slider blends the effect in. The deep-voice pitch shifter adds about
+32 ms of latency and is shown in the latency stat. Effects also work with
+ClearCast AI switched off (bypass), so you can use them on the raw microphone.
+
+### CPU use
+
+The model runs once per 10.7 ms hop on a single ONNX Runtime thread with worker
+spinning disabled, which keeps the engine around 15–20% of one CPU core on a
+modern laptop. The **CPU** stat in the UI shows the live figure for the whole
+app. Switching **ClearCast AI** off drops the model out of the path when no
+voice effect is active, which is the quickest way to reclaim the CPU while
+keeping `SonarAI_Mic` available.
 
 ### Test your microphone
 
@@ -115,10 +138,11 @@ mic ──parec──▶ 1024-sample frames (512 hop) ──▶ R-Vox ONNX (stre
   (`in_gru_hidden_state`, `in_conv2D_memory_*`, `in_residualBlock_memory_*`,
   `in_subpixelBlock_memory_*`, `in_deepFiltering_memory`) are carried from
   call to call, which is what makes streaming inference possible.
-- **Streaming**: one frame per call (`sequenceSize = 1`), ~2 ms per frame on a
-  modern CPU. The 1024-sample analysis window means the output is inherently
-  ~21 ms behind the input; the playback buffer adds ~25 ms. Total latency is
-  roughly 45–55 ms plus the audio server's own device latency.
+- **Streaming**: one frame per call (`sequenceSize = 1`), ~1.5–2 ms per frame on
+  a single modern CPU thread. The 1024-sample analysis window means the output
+  is inherently ~21 ms behind the input; the playback buffer adds ~25 ms. Total
+  latency is roughly 45–55 ms plus the audio server's own device latency, plus
+  ~32 ms when the deep-voice effect is enabled.
 - **Virtual device**: `module-null-sink` + `module-remap-source` create the
   sink and the microphone. Both are removed when the app exits. The source is
   created with `node.virtual=false` so pipewire-pulse reports the PulseAudio

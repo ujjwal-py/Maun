@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote
 
 from . import config as config_module
-from . import devices
+from . import devices, effects
 from .engine import Engine
 from .selftest import SelfTest, delete_recording, recording_path
 
@@ -118,6 +118,7 @@ class Handler(BaseHTTPRequestHandler):
                 "is_default_source": is_default,
                 "model": "R-Vox DNZxDRV 4.0.0 (DeepVQE-S)",
                 "sample_rate": 48000,
+                "effects": effects.MODES,
             }
         )
         payload["tools"] = self.tools.snapshot()
@@ -170,6 +171,8 @@ class Handler(BaseHTTPRequestHandler):
                 enabled = data.get("enabled")
                 wet = data.get("wet")
                 device = data.get("device")
+                effect = data.get("effect")
+                effect_amount = data.get("effect_amount")
 
                 if isinstance(enabled, bool):
                     self.engine.configure(enabled=enabled)
@@ -178,6 +181,16 @@ class Handler(BaseHTTPRequestHandler):
                     value = min(1.0, max(0.0, float(wet)))
                     self.engine.configure(wet=value)
                     self.settings["wet"] = value
+                if isinstance(effect, str):
+                    if effect not in effects.MODES:
+                        self._json({"error": f"Unknown effect: {effect}"}, 400)
+                        return
+                    self.engine.configure(effect=effect)
+                    self.settings["effect"] = effect
+                if isinstance(effect_amount, (int, float)):
+                    value = min(1.0, max(0.0, float(effect_amount)))
+                    self.engine.configure(effect_amount=value)
+                    self.settings["effect_amount"] = value
                 if isinstance(device, str) and device:
                     names = {item["name"] for item in devices.list_sources()}
                     if device not in names:

@@ -18,13 +18,27 @@ class Denoiser:
     enhanced complex spectrum for that frame.
     """
 
-    def __init__(self, model_path: str | Path, threads: int = 2) -> None:
+    def __init__(
+        self,
+        model_path: str | Path,
+        threads: int = 1,
+        allow_spinning: bool = False,
+    ) -> None:
         options = ort.SessionOptions()
-        options.intra_op_num_threads = threads
+        # The engine processes one 10.7 ms hop at a time, so extra threads buy
+        # little throughput while keeping CPU cores busy. One thread is enough
+        # to stay well inside the real-time budget and keeps idle CPU low.
+        options.intra_op_num_threads = max(1, int(threads))
         options.inter_op_num_threads = 1
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         options.log_severity_level = 3
+        # By default onnxruntime worker threads spin for a while after each
+        # call. With ~94 tiny inferences per second that shows up as constant
+        # CPU use even while you are silent. Disable spinning so the threads
+        # sleep between hops.
+        if not allow_spinning:
+            options.add_session_config_entry("session.intra_op.allow_spinning", "0")
 
         self.session = ort.InferenceSession(
             str(model_path),

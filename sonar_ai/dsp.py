@@ -28,7 +28,13 @@ WINDOW_SQ = WINDOW * WINDOW
 
 
 class DCBlocker:
-    """Single-pole DC blocking filter with ~38 Hz cutoff at 48 kHz."""
+    """Single-pole DC blocking filter with ~38 Hz cutoff at 48 kHz.
+
+    The recurrence ``y[n] = x[n] - x[n-1] + r*y[n-1]`` is evaluated in closed
+    form with a cumulative sum, keeping the whole block in numpy instead of a
+    per-sample Python loop (which cost several percent of a CPU core at
+    48 kHz).
+    """
 
     def __init__(self, r: float = 0.995) -> None:
         self.r = r
@@ -39,19 +45,21 @@ class DCBlocker:
         self.y_prev = 0.0
 
     def process(self, x: np.ndarray) -> np.ndarray:
-        out = np.empty_like(x)
-        xp = self.x_prev
-        yp = self.y_prev
+        n = len(x)
+        if n == 0:
+            return x
         r = self.r
-        for i in range(len(x)):
-            val = float(x[i])
-            y = val - xp + r * yp
-            out[i] = y
-            xp = val
-            yp = y
-        self.x_prev = xp
-        self.y_prev = yp
-        return out
+        data = np.asarray(x, dtype=np.float64)
+        delta = np.empty(n, dtype=np.float64)
+        delta[0] = data[0] - self.x_prev
+        delta[1:] = data[1:] - data[:-1]
+        powers = r ** np.arange(n, dtype=np.float64)
+        # y[n] = r**(n+1) * y_prev + sum(delta[k] * r**(n-k), k=0..n)
+        accumulated = np.cumsum(delta / powers)
+        out = powers * (r * self.y_prev + accumulated)
+        self.x_prev = float(data[-1])
+        self.y_prev = float(out[-1])
+        return out.astype(np.float32, copy=False)
 
 
 def analyze(frame: np.ndarray) -> np.ndarray:

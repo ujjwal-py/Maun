@@ -10,6 +10,8 @@ DEFAULTS: dict[str, object] = {
     "device": None,
     "enabled": True,
     "wet": 1.0,
+    "effect": "none",
+    "effect_amount": 0.6,
     "port": 8765,
 }
 

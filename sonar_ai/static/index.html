@@ -140,7 +140,7 @@
   }
   .meter-row output { text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
   .stat { background: #0f1318; border: 1px solid #1c222a; border-radius: 12px; padding: 11px 13px; }
   .stat span { display: block; color: var(--muted); font-size: 11px; letter-spacing: .6px; text-transform: uppercase; margin-bottom: 3px; }
   .stat strong { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -231,6 +231,20 @@
     </section>
 
     <section class="card">
+      <div class="section-head">
+        <span class="label">Voice effect</span>
+        <span class="value" id="effectValue">Off</span>
+      </div>
+      <select id="effect" aria-label="Voice effect"></select>
+      <div class="section-head" style="margin-top:14px">
+        <span class="label">Effect amount</span>
+        <span class="value" id="effectAmountValue">60%</span>
+      </div>
+      <input type="range" id="effectAmount" min="0" max="100" step="1" value="60" aria-label="Voice effect amount">
+      <p class="hint" id="effectHint">No voice effect — only noise cancellation.</p>
+    </section>
+
+    <section class="card">
       <div class="section-head"><span class="label">Microphone</span></div>
       <select id="device" aria-label="Input microphone"></select>
       <p class="hint" id="deviceHint">The physical microphone used as the noise-cancellation source.</p>
@@ -298,6 +312,7 @@
     <section class="card stats">
       <div class="stat"><span>Latency</span><strong id="latency">–</strong></div>
       <div class="stat"><span>Inference</span><strong id="inference">–</strong></div>
+      <div class="stat"><span>CPU</span><strong id="cpu">–</strong></div>
       <div class="stat"><span>Engine</span><strong id="engine">–</strong></div>
     </section>
 
@@ -315,6 +330,11 @@
   const power = $("power");
   const wet = $("wet");
   const wetValue = $("wetValue");
+  const effect = $("effect");
+  const effectValue = $("effectValue");
+  const effectAmount = $("effectAmount");
+  const effectAmountValue = $("effectAmountValue");
+  const effectHint = $("effectHint");
   const device = $("device");
   const statusPill = $("statusPill");
   const statusText = $("statusText");
@@ -337,6 +357,8 @@
   let state = null;
   let deviceSignature = "";
   let wetTimer = null;
+  let effectSignature = "";
+  let effectTimer = null;
   let recordingsSignature = "";
   let monitorOn = false;
   let recordingOn = false;
@@ -431,6 +453,7 @@
     $("engine").textContent = next.running ? (next.enabled ? "Active" : "Bypass") : "Offline";
     $("latency").textContent = next.running ? `${Math.round(next.latency_ms)} ms` : "–";
     $("inference").textContent = next.running && next.inference_ms ? `${next.inference_ms.toFixed(1)} ms` : "–";
+    $("cpu").textContent = next.running ? `${Math.round(next.cpu_percent || 0)}%` : "–";
 
     setMeter(inBar, inDb, next.levels.input_db);
     setMeter(outBar, outDb, next.levels.output_db);
@@ -439,6 +462,27 @@
       wet.value = Math.round(next.wet * 100);
     }
     updateWetLabel();
+
+    if (next.effects) {
+      const effectSig = JSON.stringify(next.effects);
+      if (effectSig !== effectSignature) {
+        effectSignature = effectSig;
+        effect.innerHTML = "";
+        for (const [id, label] of Object.entries(next.effects)) {
+          const option = document.createElement("option");
+          option.value = id;
+          option.textContent = label;
+          effect.appendChild(option);
+        }
+      }
+    }
+    if (document.activeElement !== effect) {
+      effect.value = next.effect || "none";
+    }
+    if (document.activeElement !== effectAmount) {
+      effectAmount.value = Math.round((next.effect_amount ?? 0.6) * 100);
+    }
+    updateEffectLabels();
 
     defaultTag.classList.toggle("hidden", !next.is_default_source);
     setDefault.disabled = !next.virtual_mic_present || next.is_default_source;
@@ -506,6 +550,26 @@
     wet.style.setProperty("--fill", `${value}%`);
   }
 
+  const EFFECT_HINTS = {
+    none: "No voice effect — only noise cancellation.",
+    deep: "Lowers the pitch and adds low-end weight. Around 60% sounds natural; higher is very deep.",
+    warm: "Adds body to the voice and softens harsh highs.",
+    radio: "Telephone/radio band with light saturation.",
+    bright: "Adds presence and clarity.",
+  };
+
+  function updateEffectLabels() {
+    const value = Number(effectAmount.value);
+    effectAmountValue.textContent = `${value}%`;
+    effectAmount.style.setProperty("--fill", `${value}%`);
+
+    const mode = effect.value || "none";
+    const option = effect.options[effect.selectedIndex];
+    effectValue.textContent = option ? option.textContent : "Off";
+    effectAmount.disabled = mode === "none";
+    effectHint.textContent = EFFECT_HINTS[mode] || EFFECT_HINTS.none;
+  }
+
   async function poll() {
     try {
       render(await api("/api/state"));
@@ -540,6 +604,37 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ wet: Number(wet.value) / 100 }),
+        }));
+      } catch (err) {
+        errorText.textContent = err.message;
+        errorBox.classList.remove("hidden");
+      }
+    }, 80);
+  });
+
+  effect.addEventListener("change", async () => {
+    updateEffectLabels();
+    try {
+      render(await api("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ effect: effect.value }),
+      }));
+    } catch (err) {
+      errorText.textContent = err.message;
+      errorBox.classList.remove("hidden");
+    }
+  });
+
+  effectAmount.addEventListener("input", updateEffectLabels);
+  effectAmount.addEventListener("change", () => {
+    clearTimeout(effectTimer);
+    effectTimer = setTimeout(async () => {
+      try {
+        render(await api("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ effect_amount: Number(effectAmount.value) / 100 }),
         }));
       } catch (err) {
         errorText.textContent = err.message;
@@ -653,6 +748,7 @@
   });
 
   updateWetLabel();
+  updateEffectLabels();
   poll();
   setInterval(poll, 500);
 })();

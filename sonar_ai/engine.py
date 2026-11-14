@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import devices, dsp
+from . import devices, dsp, effects
 from .model import Denoiser
 
 CAPTURE_LATENCY_MS = 20
@@ -58,12 +58,17 @@ class Engine:
         self._running = False
         self._enabled = True
         self._wet = 1.0
+        self._effect = "none"
+        self._effect_amount = effects.DEFAULT_AMOUNT
+        self._effects = effects.Processor()
         self._reset_requested = True
 
         self._in_level = 0.0
         self._out_level = 0.0
         self._inference_ms = 0.0
         self._error: str | None = None
+        self._cpu_percent = 0.0
+        self._cpu_sample = (time.process_time(), time.monotonic())
 
     # ------------------------------------------------------------------ config
 
@@ -74,6 +79,14 @@ class Engine:
     @property
     def wet(self) -> float:
         return self._wet
+
+    @property
+    def effect(self) -> str:
+        return self._effect
+
+    @property
+    def effect_amount(self) -> float:
+        return self._effect_amount
 
     @property
     def device(self) -> str | None:
@@ -88,6 +101,8 @@ class Engine:
         *,
         enabled: bool | None = None,
         wet: float | None = None,
+        effect: str | None = None,
+        effect_amount: float | None = None,
         device: str | None = None,
     ) -> None:
         with self._lock:
@@ -100,6 +115,10 @@ class Engine:
                 if self._wet <= 0.0 < new_wet:
                     self._reset_requested = True
                 self._wet = new_wet
+            if effect is not None and effect in effects.MODES:
+                self._effect = effect
+            if effect_amount is not None:
+                self._effect_amount = min(1.0, max(0.0, float(effect_amount)))
             if device is not None and device != self._device:
                 self._start_locked(device)
 
@@ -225,6 +244,7 @@ class Engine:
         skip_hops = 0
         infer_ms = 0.0
         error: str | None = None
+        effect_was_active = False
 
         try:
             while not self._stop.is_set():
@@ -240,6 +260,7 @@ class Engine:
                     self.model.reset()
                     ola.reset()
                     dc_filter.reset()
+                    self._effects.reset()
                     # The first output produced after a reset duplicates the
                     # last hop the bypass path already wrote.
                     skip_hops = 1
@@ -250,29 +271,47 @@ class Engine:
 
                 enabled = self._enabled
                 wet = self._wet
+                effect = self._effect
+                effect_amount = self._effect_amount
+                effect_active = effect != "none" and effect_amount > 0.0
+                if effect_active != effect_was_active:
+                    effect_was_active = effect_active
+                    if not effect_active:
+                        # Drop stale pitch-shifter history/phase.
+                        self._effects.reset()
 
-                if enabled and wet > 0.0:
+                if (enabled and wet > 0.0) or effect_active:
                     spectrum = dsp.analyze(frame)
-                    started = time.perf_counter()
-                    try:
-                        enhanced = self.model.process(spectrum)
-                    except Exception as exc:  # keep audio flowing on failure
-                        error = f"Model failure: {exc}"
-                        self._enabled = False
-                        enhanced = spectrum
-                    elapsed = (time.perf_counter() - started) * 1000.0
-                    infer_ms = 0.85 * infer_ms + 0.15 * elapsed if infer_ms else elapsed
+                    if enabled and wet > 0.0:
+                        started = time.perf_counter()
+                        try:
+                            enhanced = self.model.process(spectrum)
+                        except Exception as exc:  # keep audio flowing on failure
+                            error = f"Model failure: {exc}"
+                            self._enabled = False
+                            enhanced = spectrum
+                        elapsed = (time.perf_counter() - started) * 1000.0
+                        infer_ms = 0.85 * infer_ms + 0.15 * elapsed if infer_ms else elapsed
 
-                    if wet >= 0.999:
-                        mixed = enhanced
+                        if wet >= 0.999:
+                            mixed = enhanced
+                        else:
+                            mixed = wet * enhanced + (1.0 - wet) * spectrum
                     else:
-                        mixed = wet * enhanced + (1.0 - wet) * spectrum
+                        mixed = spectrum
+
+                    if effect_active:
+                        mixed = self._effects.process(mixed, effect, effect_amount)
+
                     out_hop = ola.push(mixed)
                     if skip_hops:
                         skip_hops -= 1
                         continue
                 else:
                     out_hop = clean_hop
+
+                if effect_active:
+                    out_hop = self._effects.post_process(out_hop, effect, effect_amount)
 
                 _write_all(stdin, out_hop.astype("<f4", copy=False).tobytes())
 
@@ -306,16 +345,34 @@ class Engine:
     # ------------------------------------------------------------------ status
 
     def snapshot(self) -> dict[str, object]:
+        now_cpu = time.process_time()
+        now_wall = time.monotonic()
+        last_cpu, last_wall = self._cpu_sample
+        if now_wall - last_wall >= 0.25:
+            self._cpu_percent = max(0.0, (now_cpu - last_cpu) / (now_wall - last_wall) * 100.0)
+            self._cpu_sample = (now_cpu, now_wall)
         return {
             "running": self._running,
             "enabled": self._enabled,
             "wet": round(self._wet, 3),
+            "effect": self._effect,
+            "effect_amount": round(self._effect_amount, 3),
             "device": self._device,
             "levels": {
                 "input_db": round(_db(self._in_level), 1) if self._running else -120.0,
                 "output_db": round(_db(self._out_level), 1) if self._running else -120.0,
             },
             "inference_ms": round(self._inference_ms, 2),
-            "latency_ms": round(ALGORITHMIC_LATENCY_MS + PLAYBACK_LATENCY_MS, 0),
+            "cpu_percent": round(self._cpu_percent, 1),
+            "latency_ms": round(
+                ALGORITHMIC_LATENCY_MS
+                + PLAYBACK_LATENCY_MS
+                + (
+                    effects.PITCH_LATENCY_MS
+                    if self._effect == "deep" and self._effect_amount > 0.0
+                    else 0.0
+                ),
+                0,
+            ),
             "error": self._error,
         }
