@@ -12,19 +12,17 @@ from pathlib import Path
 import numpy as np
 
 from . import devices
+from .paths import data_dir
 
 SAMPLE_RATE = 48_000
 MAX_RECORD_SECONDS = 10 * 60
-MONITOR_VOLUME = int(0.7 * 65536)
+MONITOR_GAIN = 0.7
 
 _NAME_RE = re.compile(r"[A-Za-z0-9._-]+\.wav\Z")
 
 
 def recordings_dir() -> Path:
-    import os
-
-    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    return base / "sonar-ai" / "recordings"
+    return data_dir() / "recordings"
 
 
 def _recordings() -> list[dict[str, object]]:
@@ -63,11 +61,11 @@ def delete_recording(name: str) -> bool:
         return False
 
 
-def _monitor_sink() -> str:
-    real = devices.get_real_sink()
-    if real:
-        return real
-    raise RuntimeError("No output device is available for monitoring.")
+def _monitor_sink() -> str | None:
+    try:
+        return devices.monitor_target()
+    except devices.AudioError as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 def _write_all(stream, data) -> None:
@@ -111,46 +109,33 @@ class SelfTest:
                 return
             if not self.engine.running:
                 raise RuntimeError("The audio engine is not running.")
-            if not devices.source_exists():
-                raise RuntimeError("The SonarAI virtual microphone is not available.")
+            source = devices.virtual_source()
+            if not source or not devices.virtual_source_present():
+                raise RuntimeError("The virtual microphone is not available.")
 
             sink = _monitor_sink()
             self._mon_error = None
             self._mon_stop = threading.Event()
 
             try:
+                capture = devices.capture_command(source, 30)
+                playback = devices.playback_command(sink, 30, gain=MONITOR_GAIN)
                 self._mon_in = subprocess.Popen(
-                    [
-                        "parec",
-                        f"--device={devices.SOURCE_NAME}",
-                        "--format=float32le",
-                        "--rate=48000",
-                        "--channels=1",
-                        "--raw",
-                        "--latency-msec=30",
-                        *devices.PIN_STREAM_ARGS,
-                    ],
+                    capture.argv,
+                    cwd=capture.cwd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
                     bufsize=0,
                 )
                 self._mon_out = subprocess.Popen(
-                    [
-                        "pacat",
-                        f"--device={sink}",
-                        "--format=float32le",
-                        "--rate=48000",
-                        "--channels=1",
-                        "--raw",
-                        "--latency-msec=30",
-                        f"--volume={MONITOR_VOLUME}",
-                    ],
+                    playback.argv,
+                    cwd=playback.cwd,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     bufsize=0,
                 )
-            except OSError as exc:
+            except (OSError, devices.AudioError) as exc:
                 for proc in (self._mon_in, self._mon_out):
                     if proc is not None:
                         try:
@@ -229,11 +214,12 @@ class SelfTest:
                 device = self.engine.device
                 if not device:
                     raise RuntimeError("No input microphone is selected.")
-                device = device.partition(":")[0]
             else:
-                device = devices.SOURCE_NAME
                 if not self.engine.running:
                     raise RuntimeError("The audio engine is not running.")
+                device = devices.virtual_source()
+                if not device:
+                    raise RuntimeError("The virtual microphone is not available.")
 
             directory = recordings_dir()
             directory.mkdir(parents=True, exist_ok=True)
@@ -246,21 +232,14 @@ class SelfTest:
             try:
                 handle = self._rec_raw.open("wb")
                 self._rec_file = handle
+                capture = devices.capture_command(device, 20)
                 self._rec_proc = subprocess.Popen(
-                    [
-                        "parec",
-                        f"--device={device}",
-                        "--format=float32le",
-                        "--rate=48000",
-                        "--channels=1",
-                        "--raw",
-                        "--latency-msec=20",
-                        *devices.PIN_STREAM_ARGS,
-                    ],
+                    capture.argv,
+                    cwd=capture.cwd,
                     stdout=handle,
                     stderr=subprocess.DEVNULL,
                 )
-            except OSError as exc:
+            except (OSError, devices.AudioError) as exc:
                 if self._rec_file is not None:
                     try:
                         self._rec_file.close()

@@ -216,7 +216,7 @@
     <section class="card hero">
       <div>
         <h2>ClearCast AI</h2>
-        <p>Removes keyboard, fan, street and room noise from your microphone in real time — the cleaned signal goes to the <strong>SonarAI_Mic</strong> virtual device.</p>
+        <p>Removes keyboard, fan, street and room noise from your microphone in real time — the cleaned signal goes to the <strong id="heroDevice">virtual microphone</strong>.</p>
       </div>
       <button class="power" id="power" role="switch" aria-checked="true" aria-label="Toggle noise cancellation"><span></span></button>
     </section>
@@ -253,11 +253,16 @@
     <section class="card">
       <div class="section-head"><span class="label">Virtual microphone</span></div>
       <div class="device-row">
-        <code>SonarAI_Mic</code>
+        <code id="virtualMic">SonarAI_Mic</code>
         <span class="tag" id="defaultTag">System default</span>
         <button class="ghost" id="setDefault">Set as default</button>
       </div>
-      <p class="hint">Pick <strong>SonarAI_Mic</strong> in Discord, Zoom, OBS, Steam or any other app.</p>
+      <p class="hint" id="virtualHint">Pick <strong>SonarAI_Mic</strong> in Discord, Zoom, OBS, Steam or any other app.</p>
+      <div id="virtualOutputRow" class="hidden" style="margin-top:14px">
+        <div class="section-head"><span class="label">Virtual cable</span></div>
+        <select id="virtualOutput" aria-label="Virtual audio cable"></select>
+      </div>
+      <p class="hint warnline hidden" id="virtualSetup"></p>
     </section>
 
     <section class="card">
@@ -286,7 +291,7 @@
       </div>
       <div class="record-controls">
         <select id="recordSource" aria-label="Recording source">
-          <option value="clean">Clean — SonarAI_Mic</option>
+          <option value="clean">Clean — virtual microphone</option>
           <option value="raw">Raw — selected microphone</option>
         </select>
         <span class="value" id="recordTimer">00:00</span>
@@ -340,6 +345,12 @@
   const statusText = $("statusText");
   const defaultTag = $("defaultTag");
   const setDefault = $("setDefault");
+  const virtualMic = $("virtualMic");
+  const virtualHint = $("virtualHint");
+  const virtualOutputRow = $("virtualOutputRow");
+  const virtualOutput = $("virtualOutput");
+  const virtualSetup = $("virtualSetup");
+  const heroDevice = $("heroDevice");
   const inBar = $("inBar"), outBar = $("outBar");
   const inDb = $("inDb"), outDb = $("outDb");
   const errorBox = $("error");
@@ -356,6 +367,7 @@
 
   let state = null;
   let deviceSignature = "";
+  let virtualSignature = "";
   let wetTimer = null;
   let effectSignature = "";
   let effectTimer = null;
@@ -484,8 +496,40 @@
     }
     updateEffectLabels();
 
-    defaultTag.classList.toggle("hidden", !next.is_default_source);
+    const micLabel = next.virtual_mic || "virtual microphone";
+    virtualMic.textContent = micLabel;
+    heroDevice.textContent = micLabel;
+    virtualHint.textContent = next.virtual_mic_hint || "";
+    defaultTag.classList.toggle(
+      "hidden",
+      !next.can_set_default_source || !next.is_default_source
+    );
+    setDefault.classList.toggle("hidden", !next.can_set_default_source);
     setDefault.disabled = !next.virtual_mic_present || next.is_default_source;
+
+    const cables = next.virtual_outputs || [];
+    virtualOutputRow.classList.toggle("hidden", cables.length === 0);
+    if (cables.length) {
+      const cableSig = JSON.stringify(cables) + "|" + (next.virtual_output || "");
+      if (cableSig !== virtualSignature) {
+        virtualSignature = cableSig;
+        virtualOutput.innerHTML = "";
+        for (const item of cables) {
+          const option = document.createElement("option");
+          option.value = item.name;
+          option.textContent = item.description || item.name;
+          virtualOutput.appendChild(option);
+        }
+      }
+      virtualOutput.value = next.virtual_output || cables[0].name;
+      virtualOutput.disabled = cables.length < 2;
+    }
+
+    const setup = next.needs_virtual_cable && !next.virtual_mic_present
+      ? (next.setup_hint || "")
+      : "";
+    virtualSetup.textContent = setup;
+    virtualSetup.classList.toggle("hidden", !setup);
 
     const signature = JSON.stringify(next.devices);
     if (signature !== deviceSignature) {
@@ -649,6 +693,20 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ device: device.value }),
+      }));
+    } catch (err) {
+      errorText.textContent = err.message;
+      errorBox.classList.remove("hidden");
+      poll();
+    }
+  });
+
+  virtualOutput.addEventListener("change", async () => {
+    try {
+      render(await api("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ virtual_output: virtualOutput.value }),
       }));
     } catch (err) {
       errorText.textContent = err.message;

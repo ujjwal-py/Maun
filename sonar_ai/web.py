@@ -101,21 +101,59 @@ class Handler(BaseHTTPRequestHandler):
 
     def _state(self) -> dict[str, object]:
         payload = self.engine.snapshot()
+        virtual = devices.virtual_source()
         try:
             sources = devices.list_sources()
-            present = devices.source_exists()
-            is_default = devices.default_source() == devices.SOURCE_NAME
+            present = devices.virtual_source_present()
+            is_default = bool(
+                virtual
+                and devices.can_set_default_source()
+                and devices.default_source() == virtual
+            )
         except devices.AudioError as exc:
             sources = []
             present = False
             is_default = False
             payload["error"] = payload.get("error") or str(exc)
+
+        virtual_outputs: list[dict[str, str]] = []
+        try:
+            virtual_outputs = [
+                {"name": item.name, "description": item.description}
+                for item in devices.list_virtual_outputs()
+            ]
+        except devices.AudioError:
+            pass
+
+        label = devices.virtual_source_label()
+        if not devices.virtual_source():
+            hint = devices.setup_hint() or "The virtual microphone is not available."
+        elif devices.can_set_default_source():
+            hint = (
+                f"Pick {label} in Discord, Zoom, OBS, Steam or any other "
+                "application."
+            )
+        else:
+            hint = (
+                f"In Discord, Zoom, OBS, Steam or any other application choose "
+                f"{label} as the microphone. Windows does not let Sonar AI "
+                "change the system default input."
+            )
+
         payload.update(
             {
                 "devices": sources,
-                "virtual_mic": devices.SOURCE_NAME,
+                "virtual_mic": label,
                 "virtual_mic_present": present,
+                "virtual_mic_hint": hint,
                 "is_default_source": is_default,
+                "can_set_default_source": devices.can_set_default_source(),
+                "needs_virtual_cable": devices.needs_virtual_cable(),
+                "setup_hint": devices.setup_hint(),
+                "platform": devices.platform_label(),
+                "backend": devices.audio_platform(),
+                "virtual_outputs": virtual_outputs,
+                "virtual_output": devices.virtual_output(),
                 "model": "R-Vox DNZxDRV 4.0.0 (DeepVQE-S)",
                 "sample_rate": 48000,
                 "effects": effects.MODES,
@@ -173,6 +211,7 @@ class Handler(BaseHTTPRequestHandler):
                 device = data.get("device")
                 effect = data.get("effect")
                 effect_amount = data.get("effect_amount")
+                virtual_output = data.get("virtual_output")
 
                 if isinstance(enabled, bool):
                     self.engine.configure(enabled=enabled)
@@ -191,6 +230,20 @@ class Handler(BaseHTTPRequestHandler):
                     value = min(1.0, max(0.0, float(effect_amount)))
                     self.engine.configure(effect_amount=value)
                     self.settings["effect_amount"] = value
+                if isinstance(virtual_output, str) and virtual_output:
+                    options = {
+                        item.name for item in devices.list_virtual_outputs()
+                    }
+                    if virtual_output not in options:
+                        self._json(
+                            {"error": f"Unknown virtual output: {virtual_output}"},
+                            400,
+                        )
+                        return
+                    devices.select_virtual_output(virtual_output)
+                    self.settings["virtual_output"] = virtual_output
+                    if self.engine.device:
+                        self.engine.start(self.engine.device)
                 if isinstance(device, str) and device:
                     names = {item["name"] for item in devices.list_sources()}
                     if device not in names:
@@ -202,12 +255,28 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(self._state())
 
             elif path == "/api/default-source":
-                devices.set_default_source(devices.SOURCE_NAME)
+                if not devices.can_set_default_source():
+                    self._json(
+                        {
+                            "error": "This platform does not let Sonar AI change "
+                            "the default input. Choose the virtual microphone in "
+                            "your application instead."
+                        },
+                        400,
+                    )
+                    return
+                source = devices.virtual_source()
+                if not source:
+                    raise devices.AudioError(
+                        "The virtual microphone is not available."
+                    )
+                devices.set_default_source(source)
                 self._json(self._state())
 
             elif path == "/api/restart":
-                if not devices.source_exists():
-                    devices.create_virtual_devices()
+                devices.refresh()
+                if not devices.virtual_source_present():
+                    devices.ensure_virtual_output()
                 sources = devices.list_sources()
                 names = [item["name"] for item in sources]
                 device = self.engine.device

@@ -1,10 +1,11 @@
-"""Persistent settings stored under the XDG config directory."""
+"""Persistent settings stored under the user config directory."""
 
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
+
+from .paths import config_dir
 
 DEFAULTS: dict[str, object] = {
     "device": None,
@@ -12,13 +13,13 @@ DEFAULTS: dict[str, object] = {
     "wet": 1.0,
     "effect": "none",
     "effect_amount": 0.6,
+    "virtual_output": None,
     "port": 8765,
 }
 
 
 def config_path() -> Path:
-    base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    return base / "sonar-ai" / "config.json"
+    return config_dir() / "config.json"
 
 
 def load() -> dict[str, object]:

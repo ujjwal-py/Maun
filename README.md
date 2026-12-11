@@ -1,12 +1,17 @@
 # Sonar AI
 
-Local, real-time microphone noise cancellation for Linux — a small
-reimplementation of SteelSeries Sonar's **ClearCast AI** microphone path.
+Local, real-time microphone noise cancellation for **Linux and Windows** — a
+small reimplementation of SteelSeries Sonar's **ClearCast AI** microphone path.
 
 It captures your microphone, runs the extracted SteelSeries / A-Volute R-Vox
 neural network **on your own CPU**, and publishes the cleaned signal as a
-virtual microphone called **`SonarAI_Mic`**. Pick that device in Discord,
-Zoom, OBS, Steam, or any other application.
+virtual microphone. Pick that device in Discord, Zoom, OBS, Steam, or any other
+application.
+
+On Linux the virtual microphone is **`SonarAI_Mic`**, created automatically
+through PipeWire/PulseAudio. On Windows Sonar AI feeds a virtual audio cable
+such as **VB-CABLE**, and applications record from that cable's microphone
+endpoint.
 
 Nothing is sent to a cloud service.
 
@@ -14,36 +19,78 @@ Nothing is sent to a cloud service.
 
 ## Requirements
 
-- Linux with PipeWire (with the PulseAudio compatibility layer) or PulseAudio.
+**Linux**
+
+- PipeWire (with the PulseAudio compatibility layer) or PulseAudio.
   Tested on EndeavourOS / PipeWire 1.6.10.
 - `pactl`, `parec`, `pacat` (package `libpulse` / `pipewire-pulse`).
 - Python 3.10+ and a working C/C++ runtime for `onnxruntime`.
-- A microphone. 48 kHz is requested from the audio server; PipeWire resamples
-  other rates automatically.
+
+**Windows**
+
+- Windows 10 or 11 and 64-bit Python 3.10+.
+- A virtual audio cable. [VB-CABLE](https://vb-audio.com/Cable/) is free and
+  the recommended option; VoiceMeeter, Scream, and Virtual Audio Cable are
+  also detected.
+- Windows requires a signed kernel-mode driver to create a system-wide
+  microphone. This project cannot install one as a Python app, so the cable
+  provides it.
+
+Both platforms need a microphone. Audio is processed at 48 kHz mono; the
+operating system resamples other rates automatically.
+
+> Linux is the reference platform. Windows support is implemented against
+> PortAudio/WASAPI and the virtual cables listed above; audio hardware varies,
+> so please report any Windows-specific quirks.
 
 ## Install
+
+**Linux**
 
 ```bash
 ./setup.sh
 ```
 
-This creates `.venv` and installs `numpy` + `onnxruntime`. The ONNX model is
-already in `models/rvox_clean.onnx`.
+**Windows**
+
+Double-click `setup.bat`, or run it from a terminal:
+
+```bat
+setup.bat
+```
+
+Both scripts create `.venv` and install `numpy`, `onnxruntime`, and (on
+Windows) `sounddevice`. The ONNX model is already in
+`models/rvox_clean.onnx`.
 
 ## Run
 
+**Linux**
+
 ```bash
 ./run.sh
+```
+
+**Windows**
+
+Double-click `run.bat`, or:
+
+```bat
+run.bat
 ```
 
 The UI opens at <http://127.0.0.1:8765>.
 
 1. Choose your physical microphone in the **Microphone** list.
 2. Leave **ClearCast AI** enabled and adjust **Strength** to taste.
-3. In the app you use for calls, select **`SonarAI_Mic`** as the microphone
-   (or press **Set as default**).
-4. Keep the Sonar AI window/service running while you talk. The selected
-   microphone is captured continuously while the app is running.
+3. Choose the cleaned microphone in the app you use for calls:
+   - **Linux:** select **`SonarAI_Mic`**, or press **Set as default**.
+   - **Windows:** select **`CABLE Output (VB-Audio Virtual Cable)`**, or
+     whichever output endpoint the **Virtual microphone** card shows.
+4. Keep Sonar AI running while you talk. The selected microphone is captured
+   continuously while the app is running.
+
+### Set as default (Linux)
 
 **Set as default** is remembered by WirePlumber. After you press it once,
 later starts of Sonar AI normally re-select `SonarAI_Mic` automatically as soon
@@ -53,7 +100,10 @@ remembered preference remains for the next start. To opt out, choose your
 physical microphone as the default source in your desktop sound settings while
 Sonar AI is running.
 
-Options:
+Windows does not let an application change the system default input, so the
+button is hidden there. Select the cable's output endpoint in each app instead.
+
+Options (use `./run.sh` on Linux, `run.bat` on Windows):
 
 ```bash
 ./run.sh --port 9000      # different UI port
@@ -62,7 +112,10 @@ Options:
 ```
 
 Settings (selected microphone, noise-cancellation strength, voice effect,
-on/off) are stored in `~/.config/sonar-ai/config.json`.
+on/off, chosen virtual cable) are stored in:
+
+- **Linux:** `~/.config/sonar-ai/config.json`
+- **Windows:** `%APPDATA%\sonar-ai\config.json`
 
 ### Voice effects
 
@@ -92,14 +145,15 @@ keeping `SonarAI_Mic` available.
 The **Test your microphone** card lets you check the result without opening
 another app:
 
-- **Hear myself** plays the cleaned `SonarAI_Mic` signal through your default
-  output device. Use **headphones** — monitoring through speakers causes
-  feedback.
+- **Hear myself** plays the cleaned virtual-microphone signal through your
+  default output device. Use **headphones** — monitoring through speakers
+  causes feedback.
 - **Record a sample** saves a mono 16-bit WAV. Choose **Clean** to record the
   signal apps will receive, or **Raw** to record the selected physical
   microphone for comparison. Recordings are capped at 10 minutes and stored in
-  `~/.local/share/sonar-ai/recordings/`. Play, download, or delete them from
-  the same card.
+  `~/.local/share/sonar-ai/recordings/` on Linux or
+  `%LOCALAPPDATA%\sonar-ai\recordings\` on Windows. Play, download, or delete
+  them from the same card.
 
 Note that the model is a voice isolator: steady tones, fans, and pure noise are
 pushed towards silence, so test with speech rather than a test tone.
@@ -118,6 +172,8 @@ The virtual microphone disappears when the service stops.
 
 ## How it works
 
+Linux:
+
 ```
 mic ──parec──▶ 1024-sample frames (512 hop) ──▶ R-Vox ONNX (streaming) ──▶ ISTFT
                                                                           │
@@ -130,6 +186,21 @@ mic ──parec──▶ 1024-sample frames (512 hop) ──▶ R-Vox ONNX (stre
                                           SonarAI_Mic  ◀── any app
 ```
 
+Windows:
+
+```
+mic ──PortAudio──▶ 1024-sample frames (512 hop) ──▶ R-Vox ONNX ──▶ ISTFT
+                                                                     │
+                                    VB-CABLE Input ◀──PortAudio──────┘
+                                           │
+                                    VB-CABLE Output  ◀── any app
+```
+
+- **Backends**: `sonar_ai/devices.py` picks a platform backend.
+  `backends/pulse.py` owns PipeWire/PulseAudio; `backends/windows.py` owns
+  PortAudio/WASAPI. On Windows, `sonar_ai/audio_bridge.py` is a small
+  subprocess that exposes PortAudio as raw float32le 48 kHz mono pipes, so the
+  engine, DSP, and effects are identical on both platforms.
 - **Model**: `R-Vox_DnzDrvMultiChannel_4.0.0` (DeepVQE-S / DNZxDRV), extracted
   from `Sonar.APO.dll`. 539 k parameters, 939 nodes, opset 15.
 - **DSP**: 48 kHz, square-root periodic Hann window, FFT size 1024, hop 512, 513 bins.
@@ -141,15 +212,19 @@ mic ──parec──▶ 1024-sample frames (512 hop) ──▶ R-Vox ONNX (stre
 - **Streaming**: one frame per call (`sequenceSize = 1`), ~1.5–2 ms per frame on
   a single modern CPU thread. The 1024-sample analysis window means the output
   is inherently ~21 ms behind the input; the playback buffer adds ~25 ms. Total
-  latency is roughly 45–55 ms plus the audio server's own device latency, plus
+  latency is roughly 45–55 ms plus the audio driver's own device latency, plus
   ~32 ms when the deep-voice effect is enabled.
-- **Virtual device**: `module-null-sink` + `module-remap-source` create the
-  sink and the microphone. Both are removed when the app exits. The source is
-  created with `node.virtual=false` so pipewire-pulse reports the PulseAudio
+- **Virtual device (Linux)**: `module-null-sink` + `module-remap-source` create
+  the sink and the microphone. Both are removed when the app exits. The source
+  is created with `node.virtual=false` so pipewire-pulse reports the PulseAudio
   `HARDWARE` flag; without it KDE treats the microphone as a filter and hides
   it from the Input tab. Device descriptions use hyphens because these modules
   truncate property values at the first space.
-- **Device pinning**: the capture and playback streams pass
+- **Virtual device (Windows)**: the app detects a known cable and writes into
+  its playback endpoint. Applications record from the cable's microphone
+  endpoint. The cable stays installed after Sonar AI exits; it simply receives
+  no signal until the app runs again.
+- **Device pinning (Linux)**: the capture and playback streams pass
   `node.dont-reconnect=true`. Without it, WirePlumber's PulseAudio-compatible
   "follow the default device" behaviour moves the engine's own capture stream
   to `SonarAI_Mic` when you press **Set as default**, which would make the
@@ -158,6 +233,37 @@ mic ──parec──▶ 1024-sample frames (512 hop) ──▶ R-Vox ONNX (stre
   through untouched, so the virtual microphone keeps working.
 
 ## Troubleshooting
+
+### Windows
+
+**No virtual cable detected**
+
+The **Virtual microphone** card and the error banner show the same hint.
+Install [VB-CABLE](https://vb-audio.com/Cable/), reboot, then confirm that
+Windows Sound settings list **CABLE Input** under playback and **CABLE Output**
+under recording. Start Sonar AI again. If several cables are installed, pick
+the one you want in the card; the choice is saved.
+
+**Apps still hear the raw microphone**
+
+Sonar AI cannot change the Windows default input. In the application's audio
+settings choose **CABLE Output (VB-Audio Virtual Cable)** (or the recording
+endpoint shown in the card). Some apps cache their device list; restart them
+after installing the cable.
+
+**Crackles, dropouts, or high latency**
+
+The Windows backend uses WASAPI shared mode, which is normally the lowest
+latency path. Close CPU-heavy applications, and make sure the cable and your
+microphone both run at 48 kHz in Windows Sound settings. A larger
+`PLAYBACK_LATENCY_MS` in `sonar_ai/engine.py` also helps on slow machines.
+
+**`sounddevice` fails to install**
+
+Use 64-bit Python 3.10 or newer from python.org, then run `setup.bat` again.
+Upgrade with `.venv\Scripts\python.exe -m pip install --upgrade sounddevice`.
+
+### Linux
 
 **No sound / silent virtual mic**
 
@@ -195,10 +301,10 @@ for id in $(pactl list short modules | awk '/sink_name=SonarAI|source_name=Sonar
 done
 ```
 
-**Crackles / dropouts**
+**Crackles / dropouts (Linux)**
 
 Close CPU-heavy applications or lower the model thread count in
-`sonar_ai/model.py` (default 2). A larger `PLAYBACK_LATENCY_MS` in
+`sonar_ai/model.py` (one thread by default). A larger `PLAYBACK_LATENCY_MS` in
 `sonar_ai/engine.py` also helps on slow machines.
 
 **The virtual mic is at 0 % volume**
@@ -224,15 +330,22 @@ This project is not affiliated with or endorsed by SteelSeries.
 
 ```
 sonar_ai/
-  __main__.py      entry point, device selection, cleanup
-  engine.py        capture → model → playback pipeline
-  model.py         ONNX Runtime wrapper + recurrent state
-  dsp.py           STFT / overlap-add
-  devices.py       PipeWire null sink + remap source management
-  selftest.py      monitoring + WAV recording helpers
-  web.py           local HTTP API
+  __main__.py        entry point, device selection, cleanup
+  engine.py          capture → model → playback pipeline
+  model.py           ONNX Runtime wrapper + recurrent state
+  dsp.py             STFT / overlap-add
+  devices.py         platform-neutral audio API
+  backends/
+    base.py          backend interface + stream command types
+    pulse.py         PipeWire / PulseAudio (Linux)
+    windows.py       PortAudio / WASAPI cable detection (Windows)
+  audio_bridge.py    PortAudio capture/playback subprocess (Windows)
+  paths.py           config and recording locations per OS
+  selftest.py        monitoring + WAV recording helpers
+  web.py             local HTTP API
   static/index.html  UI
 models/rvox_clean.onnx
-setup.sh, run.sh
+setup.sh, run.sh     Linux
+setup.bat, run.bat   Windows
 packaging/sonar-ai.service
 ```

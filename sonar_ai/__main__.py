@@ -67,6 +67,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: model not found at {args.model}", file=sys.stderr)
         return 1
 
+    saved_output = settings.get("virtual_output")
+    if isinstance(saved_output, str) and saved_output:
+        try:
+            devices.select_virtual_output(saved_output)
+        except devices.AudioError:
+            pass
+
     engine = Engine(args.model)
     tools = SelfTest(engine)
 
@@ -78,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
 
     device_ready = True
     try:
-        devices.create_virtual_devices()
+        devices.ensure_virtual_output()
     except devices.AudioError as exc:
         device_ready = False
         engine.fail(str(exc))
@@ -111,8 +118,9 @@ def main(argv: list[str] | None = None) -> int:
     print()
     print(f"  Sonar AI {__version__}  —  local ClearCast-style noise cancellation")
     print(f"  UI           {url}")
+    print(f"  Audio        {devices.platform_label()}")
     print(f"  Input mic    {device or 'none'}")
-    print(f"  Virtual mic  {devices.SOURCE_NAME}")
+    print(f"  Virtual mic  {devices.virtual_source_label()}")
     print(f"  Model        {args.model.name}")
     print()
 
@@ -143,8 +151,8 @@ def main(argv: list[str] | None = None) -> int:
         tools.close()
         engine.stop()
         if device_ready:
-            devices.remove_virtual_devices()
-        print("Stopped. Virtual microphone removed.")
+            devices.remove_virtual_output()
+        print("Stopped." if devices.needs_virtual_cable() else "Stopped. Virtual microphone removed.")
     return 0
 
 

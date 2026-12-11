@@ -138,46 +138,51 @@ class Engine:
         self._out_level = 0.0
         self._stop = threading.Event()
 
-        base_device, _, port = device.partition(":")
-        if port:
-            devices.set_source_port(base_device, port)
-        devices.unmute_source(base_device)
+        target = devices.virtual_output()
+        if not target:
+            self._error = (
+                "The virtual microphone is not available. "
+                + devices.setup_hint()
+            ).strip()
+            self._running = False
+            return
 
+        devices.prepare_source(device)
+        proc_in: subprocess.Popen | None = None
         try:
+            capture = devices.capture_command(device, CAPTURE_LATENCY_MS)
+            playback = devices.playback_command(target, PLAYBACK_LATENCY_MS)
             proc_in = subprocess.Popen(
-                [
-                    "parec",
-                    f"--device={base_device}",
-                    "--format=float32le",
-                    "--rate=48000",
-                    "--channels=1",
-                    "--raw",
-                    f"--latency-msec={CAPTURE_LATENCY_MS}",
-                    *devices.PIN_STREAM_ARGS,
-                ],
+                capture.argv,
+                cwd=capture.cwd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 bufsize=0,
             )
             proc_out = subprocess.Popen(
-                [
-                    "pacat",
-                    f"--device={devices.SINK_NAME}",
-                    "--format=float32le",
-                    "--rate=48000",
-                    "--channels=1",
-                    "--raw",
-                    f"--latency-msec={PLAYBACK_LATENCY_MS}",
-                    "--volume=65536",
-                    *devices.PIN_STREAM_ARGS,
-                ],
+                playback.argv,
+                cwd=playback.cwd,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 bufsize=0,
             )
-        except FileNotFoundError as exc:
-            self._error = f"Missing audio tool: {exc}"
+        except devices.AudioError as exc:
+            if proc_in is not None and proc_in.poll() is None:
+                try:
+                    proc_in.kill()
+                except OSError:
+                    pass
+            self._error = str(exc)
+            self._running = False
+            return
+        except OSError as exc:
+            if proc_in is not None and proc_in.poll() is None:
+                try:
+                    proc_in.kill()
+                except OSError:
+                    pass
+            self._error = f"Could not start audio: {exc}"
             self._running = False
             return
 
