@@ -1,7 +1,7 @@
 """Platform audio API used by the engine, self-test and web UI.
 
-All PipeWire/PulseAudio specifics live in :mod:`sonar_ai.backends.pulse` and
-all Windows/PortAudio specifics live in :mod:`sonar_ai.backends.windows`.
+All PipeWire/PulseAudio specifics live in :mod:`maun.backends.pulse` and
+all Windows/PortAudio specifics live in :mod:`maun.backends.windows`.
 Callers only see this module, so the rest of the app works the same way on
 both platforms.
 """

@@ -1,4 +1,4 @@
-"""Thin wrapper around the extracted SteelSeries / A-Volute R-Vox model."""
+"""Thin wrapper around the R-Vox neural network model."""
 
 from __future__ import annotations
 

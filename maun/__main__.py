@@ -1,4 +1,4 @@
-"""Entry point: ``python -m sonar_ai``."""
+"""Entry point: ``python -m maun``."""
 
 from __future__ import annotations
 
@@ -52,8 +52,8 @@ def main(argv: list[str] | None = None) -> int:
             pass
 
     parser = argparse.ArgumentParser(
-        prog="sonar-ai",
-        description="Local ClearCast-style noise cancellation for your microphone.",
+        prog="maun",
+        description="Local, real-time noise cancellation for your microphone.",
     )
     parser.add_argument("--port", type=int, default=None, help="web UI port (default 8765)")
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
@@ -116,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
 
     url = f"http://127.0.0.1:{port}"
     print()
-    print(f"  Sonar AI {__version__}  —  local ClearCast-style noise cancellation")
+    print(f"  Maun {__version__}  —  local microphone noise cancellation")
     print(f"  UI           {url}")
     print(f"  Audio        {devices.platform_label()}")
     print(f"  Input mic    {device or 'none'}")
@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
 
-    thread = threading.Thread(target=web.serve, args=(server,), name="sonar-web", daemon=True)
+    thread = threading.Thread(target=web.serve, args=(server,), name="maun-web", daemon=True)
     thread.start()
 
     stop = threading.Event()

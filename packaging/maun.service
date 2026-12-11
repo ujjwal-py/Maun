@@ -1,5 +1,5 @@
 [Unit]
-Description=Sonar AI — local microphone noise cancellation
+Description=Maun — local microphone noise cancellation
 PartOf=graphical-session.target
 After=pipewire.service wireplumber.service graphical-session.target
 

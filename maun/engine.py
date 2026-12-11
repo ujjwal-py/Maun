@@ -192,7 +192,7 @@ class Engine:
         self._thread = threading.Thread(
             target=self._worker,
             args=(proc_in, proc_out),
-            name="sonar-audio",
+            name="maun-audio",
             daemon=True,
         )
         self._thread.start()

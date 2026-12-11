@@ -5,7 +5,7 @@ audio driver, so a third-party virtual cable is required. The backend locates
 a known cable, plays the cleaned signal into the cable's *input* endpoint and
 tells applications to record from its *output* endpoint.
 
-Capture and playback use ``python -m sonar_ai.audio_bridge`` so the engine can
+Capture and playback use ``python -m maun.audio_bridge`` so the engine can
 keep reading and writing raw float32le 48 kHz mono through pipes.
 """
 
@@ -43,7 +43,7 @@ _MEMME_MAPPERS = (
 SETUP_HINT = (
     "Install a virtual audio cable so other applications can see the cleaned "
     "microphone. VB-CABLE (free) is recommended: https://vb-audio.com/Cable/ . "
-    "After installing it, restart Sonar AI."
+    "After installing it, restart Maun."
 )
 
 
@@ -385,7 +385,7 @@ class WindowsBackend(AudioBackend):
         raise AudioError(f"Audio device not found: {name}")
 
     def _bridge(self, *args: str, device: int | None = None) -> StreamCommand:
-        argv = [sys.executable, "-u", "-m", "sonar_ai.audio_bridge", *args]
+        argv = [sys.executable, "-u", "-m", "maun.audio_bridge", *args]
         if device is not None:
             argv.extend(["--device", str(device)])
         return StreamCommand(argv, cwd=str(_PROJECT_ROOT))

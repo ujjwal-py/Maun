@@ -21,7 +21,7 @@ class Handler(BaseHTTPRequestHandler):
     engine: Engine
     settings: dict[str, object]
     tools: SelfTest
-    server_version = "SonarAI/1.0"
+    server_version = "Maun/1.0"
 
     # ---------------------------------------------------------------- helpers
 
@@ -136,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             hint = (
                 f"In Discord, Zoom, OBS, Steam or any other application choose "
-                f"{label} as the microphone. Windows does not let Sonar AI "
+                f"{label} as the microphone. Windows does not let Maun "
                 "change the system default input."
             )
 
@@ -258,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not devices.can_set_default_source():
                     self._json(
                         {
-                            "error": "This platform does not let Sonar AI change "
+                            "error": "This platform does not let Maun change "
                             "the default input. Choose the virtual microphone in "
                             "your application instead."
                         },

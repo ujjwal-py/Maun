@@ -1,6 +1,6 @@
 """Platform audio backend interface.
 
-The rest of the app talks to one of these objects through ``sonar_ai.devices``.
+The rest of the app talks to one of these objects through ``maun.devices``.
 A backend owns four things:
 
 * listing capture devices,
@@ -89,7 +89,7 @@ class AudioBackend:
         return None
 
     def set_default_source(self, name: str) -> None:
-        raise AudioError("This platform does not let Sonar AI change the default input.")
+        raise AudioError("This platform does not let Maun change the default input.")
 
     def monitor_target(self) -> str | None:
         """Playback target for self-test monitoring (None means OS default)."""

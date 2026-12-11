@@ -7,4 +7,4 @@ if not exist ".venv\Scripts\python.exe" (
   exit /b 1
 )
 
-".venv\Scripts\python.exe" -u -m sonar_ai %*
+".venv\Scripts\python.exe" -u -m maun %*

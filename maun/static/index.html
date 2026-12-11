@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sonar AI — Microphone</title>
+<title>Maun — Microphone</title>
 <style>
   :root {
     --bg: #0a0c0f;
@@ -205,8 +205,8 @@
         </svg>
       </div>
       <div>
-        <h1>Sonar AI</h1>
-        <p>ClearCast-style noise cancellation, running locally</p>
+        <h1>Maun</h1>
+        <p>Local, real-time microphone noise cancellation</p>
       </div>
     </div>
     <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Starting…</span></div>
@@ -215,7 +215,7 @@
   <main>
     <section class="card hero">
       <div>
-        <h2>ClearCast AI</h2>
+        <h2>Noise cancellation</h2>
         <p>Removes keyboard, fan, street and room noise from your microphone in real time — the cleaned signal goes to the <strong id="heroDevice">virtual microphone</strong>.</p>
       </div>
       <button class="power" id="power" role="switch" aria-checked="true" aria-label="Toggle noise cancellation"><span></span></button>
@@ -253,11 +253,11 @@
     <section class="card">
       <div class="section-head"><span class="label">Virtual microphone</span></div>
       <div class="device-row">
-        <code id="virtualMic">SonarAI_Mic</code>
+        <code id="virtualMic">Maun_Mic</code>
         <span class="tag" id="defaultTag">System default</span>
         <button class="ghost" id="setDefault">Set as default</button>
       </div>
-      <p class="hint" id="virtualHint">Pick <strong>SonarAI_Mic</strong> in Discord, Zoom, OBS, Steam or any other app.</p>
+      <p class="hint" id="virtualHint">Pick <strong>Maun_Mic</strong> in Discord, Zoom, OBS, Steam or any other app.</p>
       <div id="virtualOutputRow" class="hidden" style="margin-top:14px">
         <div class="section-head"><span class="label">Virtual cable</span></div>
         <select id="virtualOutput" aria-label="Virtual audio cable"></select>
@@ -325,7 +325,7 @@
       <span id="errorText"></span>
       <button class="ghost" id="restart">Restart engine</button>
     </div>
-    <footer>Model: R-Vox DNZxDRV 4.0.0 · 48 kHz · all processing stays on this machine</footer>
+    <footer>Model: R-Vox 4.0.0 · 48 kHz · all processing stays on this machine</footer>
   </main>
 </div>
 
@@ -620,7 +620,7 @@
     } catch (err) {
       statusPill.classList.remove("live");
       statusText.textContent = "Disconnected";
-      errorText.textContent = "Cannot reach the Sonar AI service. Is it still running?";
+      errorText.textContent = "Cannot reach the Maun service. Is it still running?";
       errorBox.classList.remove("hidden");
     }
   }

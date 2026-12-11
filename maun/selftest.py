@@ -149,7 +149,7 @@ class SelfTest:
             self._mon_thread = threading.Thread(
                 target=self._monitor_loop,
                 args=(self._mon_in, self._mon_out),
-                name="sonar-monitor",
+                name="maun-monitor",
                 daemon=True,
             )
             self._mon_thread.start()
@@ -224,7 +224,7 @@ class SelfTest:
             directory = recordings_dir()
             directory.mkdir(parents=True, exist_ok=True)
             stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
-            self._rec_wav = directory / f"sonar-{stamp}-{source}.wav"
+            self._rec_wav = directory / f"maun-{stamp}-{source}.wav"
             self._rec_raw = directory / f".{stamp}-{source}.f32"
             self._rec_error = None
             self._rec_source = source

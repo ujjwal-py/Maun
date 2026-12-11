@@ -4,8 +4,8 @@ The main engine treats audio as two blocking pipes carrying raw float32le
 48 kHz mono. Linux gets those pipes from ``parec``/``pacat``; on Windows this
 module provides the same shape with ``sounddevice`` (PortAudio):
 
-    python -m sonar_ai.audio_bridge capture  --device 12
-    python -m sonar_ai.audio_bridge playback --gain 0.7
+    python -m maun.audio_bridge capture  --device 12
+    python -m maun.audio_bridge playback --gain 0.7
 
 Capture writes samples to stdout, playback reads them from stdin. The bridge
 is deliberately tiny and stateless; starting or stopping it is the engine's
@@ -97,7 +97,7 @@ def _playback(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="sonar-audio-bridge")
+    parser = argparse.ArgumentParser(prog="maun-audio-bridge")
     parser.add_argument("mode", choices=("capture", "playback"))
     parser.add_argument("--device", type=int, default=None, help="PortAudio device index")
     parser.add_argument("--rate", type=int, default=48000)

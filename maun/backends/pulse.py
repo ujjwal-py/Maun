@@ -11,19 +11,19 @@ import subprocess
 
 from .base import AudioBackend, AudioError, StreamCommand
 
-SINK_NAME = "SonarAI"
-SOURCE_NAME = "SonarAI_Mic"
+SINK_NAME = "Maun"
+SOURCE_NAME = "Maun_Mic"
 # module-null-sink / module-remap-source truncate unquoted property values at
 # the first space (and quoting does not survive the argument parser), so the
 # user-visible names must not contain spaces.
-SINK_DESCRIPTION = "SonarAI-Output"
-SOURCE_DESCRIPTION = "SonarAI-Microphone"
+SINK_DESCRIPTION = "Maun-Output"
+SOURCE_DESCRIPTION = "Maun-Microphone"
 
 # WirePlumber's "linking.follow-default-target" (enabled by default for
 # PulseAudio compatibility) moves a stream when the default source/sink changes
 # if the stream was started on the node that used to be the default. Without
 # this property, pressing "Set as default" would move the engine's own capture
-# stream from the physical microphone to SonarAI_Mic, creating a self-capture
+# stream from the physical microphone to Maun_Mic, creating a self-capture
 # loop and silence. node.dont-reconnect pins the stream to its target; if the
 # target disappears the stream ends and the engine reports it.
 PIN_STREAM_ARGS = ("--property=node.dont-reconnect=true",)
@@ -49,7 +49,7 @@ def _check(result: subprocess.CompletedProcess, what: str) -> str:
 
 
 def get_real_sink() -> str | None:
-    """Find a real physical playback sink (excluding SonarAI and virtual null sinks)."""
+    """Find a real physical playback sink (excluding Maun and virtual null sinks)."""
     # 1. Check current default sink
     try:
         cur = _check(_pactl("get-default-sink"), "Reading default sink")
@@ -73,7 +73,7 @@ def get_real_sink() -> str | None:
 
 
 def get_real_source() -> str | None:
-    """Find a real physical recording source (excluding SonarAI_Mic and monitors)."""
+    """Find a real physical recording source (excluding Maun_Mic and monitors)."""
     try:
         cur = _check(_pactl("get-default-source"), "Reading default source")
         if cur and cur != SOURCE_NAME and not cur.endswith(".monitor"):
@@ -98,7 +98,7 @@ def set_default_sink(name: str) -> None:
 
 
 def restore_default_sink(target_sink: str | None = None) -> None:
-    """Ensure the system default sink is pointing to real physical output, never SonarAI."""
+    """Ensure the system default sink is pointing to real physical output, never Maun."""
     sink = target_sink or get_real_sink()
     if not sink:
         return
@@ -114,7 +114,7 @@ def restore_default_sink(target_sink: str | None = None) -> None:
 
 
 def restore_default_source(target_source: str | None = None) -> None:
-    """Ensure default source is restored if currently set to SonarAI_Mic."""
+    """Ensure default source is restored if currently set to Maun_Mic."""
     source = target_source or get_real_source()
     if not source:
         return
@@ -185,7 +185,7 @@ def create_virtual_devices() -> tuple[str, str]:
             "channels=1",
             "channel_map=mono",
         ),
-        "Creating the SonarAI virtual sink",
+        "Creating the Maun virtual sink",
     )
 
     # This string is parsed by pipewire-pulse's module argument parser, which
@@ -212,7 +212,7 @@ def create_virtual_devices() -> tuple[str, str]:
             "channel_map=mono",
             "master_channel_map=mono",
         ),
-        "Creating the SonarAI virtual microphone",
+        "Creating the Maun virtual microphone",
     )
 
     # A previously restored volume/mute state must not leave the virtual
@@ -222,7 +222,7 @@ def create_virtual_devices() -> tuple[str, str]:
     _pactl("set-source-mute", SOURCE_NAME, "0")
     _pactl("set-source-volume", SOURCE_NAME, "100%")
 
-    # If the system auto-switched default sink to SonarAI, immediately
+    # If the system auto-switched default sink to Maun, immediately
     # restore it to the physical headphones/speakers.
     restore_default_sink(orig_sink)
     return sink_id, source_id
